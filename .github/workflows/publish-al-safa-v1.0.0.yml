@@ -1,0 +1,81 @@
+name: Publish AL SAFA v1.0.0
+
+on:
+  push:
+    branches: [codex/publish-al-safa-v1.0.0]
+    paths: ['.github/workflows/publish-al-safa-v1.0.0.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-al-safa-v1.0.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_SHA: e25e6ed5f5961dc5812218dd658c6b53bd8de389
+      ARTIFACT_ID: '16292968104'
+      TAG: v1.0.0
+    steps:
+      - name: Verify and extract the tested Windows build
+        run: |
+          test "$(gh run view 48320277883 --json conclusion,headSha --jq '.conclusion + ":" + .headSha')" = "success:$BUILD_SHA"
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > tested.zip
+          echo '0512e890183d45fdc4e67d3226f5baf5b5192cb1f07781b2f2b4cfe8d4c92b51  tested.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import re
+          import shutil
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+
+          def extract(archive, name, destination):
+              matches = [entry for entry in archive.namelist() if PurePosixPath(entry).name == name]
+              if len(matches) != 1:
+                  raise ValueError("Expected exactly one " + name)
+              with archive.open(matches[0]) as source, Path(destination).open("wb") as target:
+                  shutil.copyfileobj(source, target)
+
+          with ZipFile("tested.zip") as archive:
+              extract(archive, "AL-SAFA-Setup.exe", "AL-SAFA-Setup.exe")
+              extract(archive, "README.md", "AL-SAFA-Guide.ar.md")
+          guide = Path("AL-SAFA-Guide.ar.md")
+          notes, changes = re.subn(
+              r"^1\. من صفحة \*\*Actions\*\*.*$",
+              "1. نزّل `AL-SAFA-Setup.exe` من قسم **Assets** في صفحة إصدار GitHub.",
+              guide.read_text(encoding="utf-8"),
+              count=1, flags=re.MULTILINE,
+          )
+          if changes != 1:
+              raise ValueError("Installation instructions were not found")
+          guide.write_text(notes, encoding="utf-8")
+          PY
+          test "$(head -c2 AL-SAFA-Setup.exe)" = 'MZ'
+          sha256sum AL-SAFA-Setup.exe > SHA256SUMS.txt
+      - name: Publish Windows installer and Arabic guide
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## AL SAFA | السيستم 1.0.0
+
+          نزّل **AL-SAFA-Setup.exe** لتثبيت التطبيق على Windows x64. بعد انتهاء التثبيت، افتح **AL SAFA - السيستم** من قائمة Start.
+
+          يدير التطبيق العملاء والمراجع والمشاريع والمهام والمتابعات اليومية، ويولّد برومبتات التفويض محليًا. بياناتك محفوظة في `%APPDATA%\AL SAFA\workspace`. يمكنك تصدير نسخة احتياطية من الإعدادات.
+
+          دليل التثبيت والتحديث والنسخ الاحتياطي مرفق باسم `AL-SAFA-Guide.ar.md`. يتضمن الإصدار بصمة SHA-256 للتحقق من الملف.
+
+          نجحت اختبارات تدفق العمل والتثبيت وفتح التطبيق على Windows.
+          [نتائج البناء والاختبارات](https://github.com/infoalsafaads-gif/my-work-place/actions/runs/48320277883)
+          EOF
+          gh release create "$TAG" --target "$BUILD_SHA" --draft --title 'AL SAFA | السيستم 1.0.0' --notes-file release-notes.md
+          gh release upload "$TAG" AL-SAFA-Setup.exe AL-SAFA-Guide.ar.md SHA256SUMS.txt
+          expected="sha256:$(cut -d' ' -f1 SHA256SUMS.txt)"
+          actual="$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == "v1.0.0" and .draft) | .assets[] | select(.name == "AL-SAFA-Setup.exe" and .state == "uploaded") | .digest')"
+          test "$actual" = "$expected"
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json url,isDraft,tagName,assets --jq '{url,isDraft,tagName,assets:[.assets[].name]}'
