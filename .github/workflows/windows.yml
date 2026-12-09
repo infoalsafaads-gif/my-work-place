@@ -1,0 +1,57 @@
+name: Windows desktop and installer
+
+on:
+  push:
+    branches: [codex/al-safa-desktop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Prompt logic and migration tests
+        run: npm test
+      - name: Electron workflow on Windows
+        run: npm run test:desktop
+      - name: Build Windows Setup.exe
+        run: npm run dist:win
+      - name: Install and launch packaged application
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP 'AL-Safa-Install'
+          $setup = Join-Path (Get-Location) 'release\AL-SAFA-Setup.exe'
+          $process = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "NSIS exited with $($process.ExitCode)" }
+          $app = Join-Path $installDir 'AL SAFA System.exe'
+          if (!(Test-Path $app)) { throw 'Installed executable is missing' }
+          $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AL SAFA - السيستم.lnk'
+          if (!(Test-Path $menu)) { throw 'Start menu shortcut is missing' }
+          node test/desktop.cjs $app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AL-SAFA-Windows-x64
+          path: |
+            release/AL-SAFA-Setup.exe
+            README.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload desktop screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AL-SAFA-verification
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
