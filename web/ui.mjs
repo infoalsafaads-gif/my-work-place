@@ -92,6 +92,7 @@ function change(mutator, redraw = true) {
   return result;
 }
 
+const renderedImages = new Set();
 function render() {
   $('#nav').innerHTML = Object.entries(sections).map(([key, [symbol, label]]) =>
     '<button type="button" data-action="navigate" data-id="' + key + '"' +
@@ -101,16 +102,21 @@ function render() {
     (lookup('tasks', state.recent.taskId) ? button('آخر مهمة', 'task', state.recent.taskId) : '');
   $('#content').innerHTML = ({ today, clients, projects, generator, settings })[view]();
   if (view === 'generator') { refreshDraft(); renderDraftResult(); }
-  const cover = $('#project-cover');
-  if (cover) run('reference', { id: cover.dataset.id, mode: 'image' }).then(src => {
-    if (src && cover.isConnected) {
-      const img = document.createElement('img');
-      img.className = 'cover';
-      img.alt = 'صورة المشروع';
+  for (const img of renderedImages) URL.revokeObjectURL(img);
+  renderedImages.clear();
+  for (const img of document.querySelectorAll('img[data-photo]')) {
+    run('reference', { id: img.dataset.photo, mode: 'image' }).then(src => {
+      if (!src) return;
+      if (!img.isConnected) {
+        URL.revokeObjectURL(src);
+        return;
+      }
+      renderedImages.add(src);
       img.src = src;
-      cover.replaceWith(img);
-    }
-  }).catch(() => {});
+      img.hidden = false;
+      img.parentElement.classList.add('has-photo');
+    }).catch(() => {});
+  }
 }
 function openForm(title, fields, save, submit = 'حفظ') {
   modalSubmit = save;
@@ -169,12 +175,32 @@ function refsList(list) {
     '</div><div class="actions">' + button('عرض وتعديل', 'editRef', r.id) +
     (r.blob ? button('حفظ نسخة', 'exportRef', r.id) : '') + (r.url ? button('فتح الرابط', 'openRef', r.id) : '') + '</div></div>').join('') + '</div>';
 }
+function clientPhotos(key) {
+  return state.refs.filter(ref => ref.clientId === key && ref.clientPhoto);
+}
+
+function photo(ref, label) {
+  return ref ? '<img hidden loading="lazy" data-photo="' + clean(ref.id) + '" alt="' + clean(label) + '">' : '';
+}
+
+function clientGallery(c) {
+  const photos = clientPhotos(c.id);
+  return card('<div class="between"><h2>صور العميل</h2>' + button('رفع صور', 'uploadPhotos', c.id, 'primary') + '</div>' +
+    (photos.length ? '<div class="photo-grid">' + photos.map(ref =>
+      '<figure class="client-photo"><div class="photo-frame">' + photo(ref, ref.title) + '</div><figcaption><bdi>' +
+      clean(ref.title) + '</bdi><div class="actions">' + button('تحميل', 'exportRef', ref.id) +
+      button('إخفاء من المعرض', 'hidePhoto', ref.id) + '</div></figcaption></figure>').join('') +
+    '</div>' : empty('أضف شعار العميل أو صور هويته إلى المعرض.')));
+}
+
 function clients() {
   const c = currentClient();
   const list = state.clients.filter(c => Boolean(c.archived) === archived);
   const clientButtons = list.map(c => '<button type="button" class="item' + (c.id === clientId ? ' active' : '') +
-    '" data-action="client" data-id="' + clean(c.id) + '"><span><b>' + text(c.ar) + '</b>' +
-    (c.en ? '<br><small>' + text(c.en) + '</small>' : '') + '</span></button>').join('');
+    '" data-action="client" data-id="' + clean(c.id) + '"><span class="client-chip"><span class="client-avatar" aria-hidden="true"><b>' +
+    clean(c.ar.trim().slice(0, 1)) + '</b>' + photo(clientPhotos(c.id)[0], '') +
+    '</span><span><b>' + text(c.ar) + '</b>' +
+    (c.en ? '<br><small>' + text(c.en) + '</small>' : '') + '</span></span></button>').join('');
   const fields = c ? Object.entries(clientFields).filter(([k]) => c[k]?.trim() && k !== 'ar' && k !== 'en')
     .map(([k, label]) => '<dt>' + clean(label) + '</dt><dd class="pre" dir="auto">' + clean(c[k]) + '</dd>').join('') : '';
   return heading('العملاء', '', button('إضافة عميل', 'editClient', '', 'primary')) +
@@ -183,6 +209,7 @@ function clients() {
       '</div><div class="actions">' + button('تعديل الهوية', 'editClient', c.id) +
       button(c.archived ? 'إلغاء الأرشفة' : 'أرشفة العميل', 'archiveClient', c.id) + '</div></div>' +
       (fields ? '<dl>' + fields + '</dl>' : empty('تفاصيل الهوية متاحة للإضافة.'))) +
+      clientGallery(c) +
       card('<div class="between"><h2>مكتبة المراجع</h2>' + button('إضافة مرجع', 'editRef', '', 'primary') +
       '</div>' + refsList(state.refs.filter(r => r.clientId === c.id))) : card(empty('اختر عميلًا لفتح ملفه.'))) +
     '</div><div class="stack">' + card('<div class="between"><h2>ملفات العملاء</h2>' +
@@ -198,7 +225,7 @@ function history(list) {
 }
 function updates(entries) {
   return entries.length ? '<div class="stack">' + [...entries].reverse().map(u =>
-    '<div><small>' + text(formatStamp(u.at)) + '</small>' + detail(u.text) + '</div>').join('') + '</div>' :
+    '<div class="timeline-entry"><small>' + text(formatStamp(u.at)) + '</small>' + detail(u.text) + '</div>').join('') + '</div>' :
     empty('لا توجد تحديثات.');
 }
 function taskDetails(t) {
@@ -212,13 +239,20 @@ function taskDetails(t) {
     card('<h2>قائمة التحقق</h2><div class="stack">' + (checklist(t.checklist, 'checkTask') || empty('لا توجد بنود.')) +
       '</div>' + inlineInput('checkForm', 'checkText', 'بند جديد', 'إضافة')) +
     (refs.length ? card('<h2>مراجع المهمة</h2>' + refsList(refs)) : '') +
-    card('<h2>سجل التحديثات</h2>' + updates(t.updates) + inlineInput('updateForm', 'updateText', 'تحديث جديد', 'إضافة')) +
+    card('<h2>سجل التحديثات</h2><div class="timeline">' + updates(t.updates) +
+      '</div><form id="updateForm" class="stack update-form">' + field('updateText', 'إضافة تحديث للمهمة', '', 'area',
+        { rows: 3, required: true }) + '<div><button type="submit" class="primary">حفظ التحديث</button></div></form>') +
     card('<h2>نسخ التفويض السابقة</h2>' + history(state.prompts.filter(p => p.taskId === t.id))) + '</div>';
 }
 function projectSummary(p) {
-  return card('<div id="project-cover" class="cover empty-cover" data-id="' + clean(p.imageId || '') + '" aria-hidden="true">◈</div>' +
-    '<h2>ملخص المشروع</h2>' + (p.summary ? detail(p.summary) : empty('أضف ملخصًا أو صورة من تعديل المشروع.')) +
-    '<p>' + pill(stages[p.stage], 'gold') + '</p><small>' + text(nameOf(p.clientId)) + '</small>');
+  const cover = lookup('refs', p.imageId) || clientPhotos(p.clientId)[0];
+  const tasks = state.tasks.filter(task => task.projectId === p.id);
+  const complete = tasks.filter(task => task.status === statuses[3]).length;
+  return card('<div class="project-photo photo-frame">' + photo(cover, p.title) +
+    '<span aria-hidden="true">◈</span></div><h2>' + text(p.title) + '</h2><small>' + text(nameOf(p.clientId)) + '</small>' +
+    (p.summary ? detail(p.summary) : '') + '<p>' + pill(stages[p.stage], 'gold') + '</p>' +
+    '<div class="project-count"><div><b>' + tasks.length + '</b><span>المهام</span></div><div><b>' +
+    complete + '</b><span>مكتملة</span></div></div>');
 }
 function workflow(p) {
   const steps = stages.map((label, i) => '<div class="item"><span class="desc">' + clean(label) + '</span>' +
@@ -246,9 +280,12 @@ function projects() {
     button(label, 'tab', key, tab === key ? 'active' : '')).join('') + '</nav>';
   const columns = '<div class="board">' + statuses.map(status => '<div class="column"><h3>' + clean(status) + '</h3><div class="stack">' +
     tasks.filter(t => t.status === status).map(t => taskItem(t, true)).join('') + '</div></div>').join('') + '</div>';
-  const taskPanel = card('<div class="between"><h2>المهام</h2><div class="actions">' +
-    button(board ? 'قائمة' : 'لوحة', 'board') + button('إضافة', 'editTask', '', 'primary') + '</div></div>' +
-    tasksList(tasks, 'لا توجد مهام في المشروع.'));
+  const taskPanel = '<aside class="task-column">' + card('<div class="between"><h2>المهام ' +
+    pill(tasks.length, 'gold') + '</h2>' + button(board ? 'قائمة' : 'لوحة', 'board') + '</div>' +
+    '<form id="quickTask" class="stack">' + field('quickTitle', 'عنوان المهمة الجديدة', '', 'text', { required: true }) +
+    '<div class="actions"><button class="primary" type="submit">إضافة مهمة</button>' +
+    button('تفاصيل أكثر', 'editTask') + '</div></form><hr><div class="task-scroll">' +
+    tasksList(tasks, 'لا توجد مهام في المشروع.') + '</div>') + '</aside>';
   const notes = '<div class="stack">' + p.notes.map(n => card('<div class="between"><h2>' + text(n.title) + '</h2>' +
     button('تعديل الصفحة', 'note', n.id) + '</div>' + detail(n.body))).join('') + '</div>';
   let body;
@@ -267,7 +304,8 @@ function projects() {
     };
     body = '<div class="grid sidebar">' + panels[tab]() + projectSummary(p) + '</div>';
   }
-  return heading(p.title, nameOf(p.clientId), button('كل المشاريع', 'allProjects') + button('تعديل المشروع', 'editProject', p.id)) + tabBar + body;
+  return '<div class="project-workspace">' + heading(p.title, nameOf(p.clientId),
+    button('كل المشاريع', 'allProjects') + button('تعديل المشروع', 'editProject', p.id)) + tabBar + body + '</div>';
 }
 
 function generator() {
@@ -524,6 +562,18 @@ function persistTask(mutator) {
   return change(next => { mutator(next.tasks.find(t => t.id === key)); });
 }
 const actions = {
+  uploadPhotos: async key => {
+    await saveQueue;
+    const result = await run('clientPhotos', key);
+    if (!result) return;
+    accept(result);
+    render();
+    notify('تم حفظ صور العميل.');
+  },
+  hidePhoto: key => change(next => {
+    const ref = next.refs.find(item => item.id === key);
+    if (ref) ref.clientPhoto = false;
+  }),
   navigate: key => {
     view = key;
     render();
@@ -663,6 +713,18 @@ function registerDecision(key, label) {
 }
 
 const forms = {
+  quickTask: async form => {
+    const title = values(form).quickTitle;
+    if (!title) return;
+    const t = { id: id(), title, projectId, status: statuses[0], priority: priorities[0],
+      checklist: [], refIds: [], updates: [{ at: stamp(), text: 'إنشاء المهمة' }] };
+    await change(next => {
+      next.tasks.push(t);
+      next.recent.taskId = t.id;
+      next.recent.projectId = t.projectId;
+      taskId = t.id;
+    });
+  },
   editor: async form => {
     if (modalSubmit && (await modalSubmit(form)) !== false) modal.close();
   },

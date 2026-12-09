@@ -136,3 +136,94 @@ dialog section { padding: 16px 18px; }
   .tabs { overflow-x: auto; white-space: nowrap; }
   .board { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+/* Project workspace and client photos */
+:root {
+  --paper: #f4f1ec;
+  --card: #fffdfa;
+  --rail: #281b20;
+  --line: #ded7ce;
+  --soft: #f4e9df;
+  --wine: #6a263b;
+}
+.rail { background: linear-gradient(160deg, #2c2025 10%, #23181c 60%, #3c202a); }
+.rail nav button.active { background: #632b3e; border-color: #805264; color: #fff4dc; }
+.rail nav button:hover { background: #542b39; }
+.mark { background: #33242a; }
+.project-workspace .heading {
+  padding: 14px 16px;
+  margin-bottom: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px 10px 0 0;
+}
+.project-workspace h1 { font-size: clamp(20px, 2vw, 29px); }
+.project-workspace .tabs {
+  padding: 8px;
+  margin-bottom: 12px;
+  background: #ece6dd;
+  border: 1px solid var(--line);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+}
+.project-workspace .tabs button {
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 5px 13px;
+  background: #f8f4ef;
+  white-space: nowrap;
+}
+.project-workspace .tabs button.active,
+.project-workspace button.primary {
+  background: var(--wine);
+  border-color: var(--wine);
+  color: #fff8ee;
+}
+.project-workspace button.primary:hover { background: #80334a; }
+.project-grid {
+  grid-template-columns: minmax(190px, .95fr) minmax(275px, 1.6fr) minmax(190px, 1fr);
+  gap: 11px;
+}
+.project-grid .card { padding: 13px; border-radius: 10px; }
+.task-column { min-width: 0; position: sticky; top: 82px; }
+.task-column h2 { margin: 0; }
+.task-column form { margin-top: 10px; }
+.task-scroll { max-height: 49vh; overflow: auto; }
+.timeline { max-height: 400px; overflow: auto; padding-inline: 4px; }
+.timeline-entry { border-inline-start: 2px solid #b98b55; padding-inline-start: 9px; }
+.timeline-entry p { margin-bottom: 0; }
+.update-form { margin-top: 13px; border-top: 1px solid var(--line); padding-top: 12px; }
+.photo-frame { display: grid; place-items: center; overflow: hidden; background: #eee4d8; }
+.photo-frame img { width: 100%; height: 100%; object-fit: cover; }
+.project-photo { aspect-ratio: 4 / 3; border-radius: 7px; margin-bottom: 11px; }
+.project-photo span { color: #9e7251; font-size: 28px; }
+.project-photo.has-photo span { display: none; }
+.project-count { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.project-count div { text-align: center; padding: 5px; background: #f2ece5; border-radius: 5px; }
+.project-count span { display: block; font-size: 12px; color: var(--muted); }
+.client-chip { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.client-avatar { width: 37px; height: 37px; flex: 0 0 37px; display: grid; place-items: center;
+  overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: var(--wine); }
+.client-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.client-avatar.has-photo b { display: none; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap: 11px; }
+.client-photo { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.client-photo .photo-frame { aspect-ratio: 4 / 3; }
+.client-photo figcaption { padding: 8px; overflow-wrap: anywhere; }
+.client-photo figcaption .actions { gap: 4px; margin-top: 6px; }
+.client-photo figcaption button { font-size: 12px; padding: 3px 6px; }
+@media(max-width: 1150px) {
+  .project-grid { grid-template-columns: minmax(145px, .85fr) minmax(210px, 1.45fr) minmax(145px, .85fr); }
+  .project-grid > :last-child { grid-column: auto; }
+}
+@media(max-width: 930px) {
+  .project-grid { grid-template-columns: minmax(150px, .85fr) minmax(0, 1.4fr); }
+  .project-grid > :last-child { grid-column: 1 / -1; }
+  .project-photo { max-height: 210px; }
+}
+@media(max-width: 600px) {
+  .project-grid { grid-template-columns: 1fr; }
+  .task-column { position: static; }
+  .task-scroll { max-height: 260px; }
+}

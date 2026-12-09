@@ -29,12 +29,13 @@ async function commit(state, files = current.files) {
 function snapshot() {
   return { state: current.state, revision: current.revision, path: 'IndexedDB · هذا المتصفح' };
 }
-function selectFile(accept) {
+function selectFile(accept, multiple = false) {
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = accept;
-    input.addEventListener('change', () => resolve(input.files[0] || null), { once: true });
+    input.multiple = multiple;
+    input.addEventListener('change', () => resolve(multiple ? Array.from(input.files) : input.files[0] || null), { once: true });
     input.addEventListener('cancel', () => resolve(null), { once: true });
     input.click();
   });
@@ -101,11 +102,27 @@ const actions = {
     const state = { ...current.state, refs: [...current.state.refs, ref] };
     return { ...await commit(state, { ...current.files, [id]: file }), notice };
   },
+  clientPhotos: async clientId => {
+    const selected = await selectFile('image/png,image/jpeg,image/webp,image/gif,image/avif', true);
+    if (!selected?.length) return null;
+    if (!current.state.clients.some(client => client.id === clientId)) throw Error('العميل غير متاح.');
+    if (selected.some(file => !/^image\/(png|jpeg|webp|gif|avif)$/.test(file.type) || file.size > 12 * 1024 * 1024)) {
+      throw Error('اختر صور PNG أو JPEG أو WebP أو GIF أو AVIF بحجم 12 ميغابايت أو أقل لكل صورة.');
+    }
+    const files = { ...current.files };
+    const refs = selected.map(file => {
+      const id = crypto.randomUUID();
+      files[id] = file;
+      return { id, clientId, blob: id, name: file.name, title: file.name, clientPhoto: true,
+        approved: false, updated: new Date().toISOString() };
+    });
+    return commit({ ...current.state, refs: [...current.state.refs, ...refs] }, files);
+  },
   reference: async ({ id, mode }) => {
     const ref = current.state.refs.find(item => item.id === id);
     const file = current.files[ref?.blob];
     if (mode === 'export' && file) return download(file, ref.name);
-    if (mode === 'image' && file?.type?.startsWith('image/')) return dataUrl(file);
+    if (mode === 'image' && file?.type?.startsWith('image/')) return URL.createObjectURL(file);
     if (mode === 'open' && /^https?:\/\//i.test(ref?.url || '')) {
       window.open(ref.url, '_blank', 'noopener,noreferrer');
       return true;
